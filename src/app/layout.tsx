@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import '../lib/server-security';
-import { QueryProvider } from '../providers/QueryProvider';
+import { AppProviders } from '../providers/AppProviders';
 import { WebVitalReporter } from '../components/telemetry/WebVitalReporter';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -62,10 +62,10 @@ export default async function RootLayout({
         data-csp-protected={nonce ? 'true' : undefined}
         suppressHydrationWarning
       >
-        <QueryProvider>
+        <AppProviders>
           <WebVitalReporter serviceName="vton-super-admin" />
           {children}
-        </QueryProvider>
+        </AppProviders>
       </body>
     </html>
   );

@@ -1,7 +1,4 @@
-import {
-  experimental_taintUniqueValue,
-  experimental_taintObjectReference,
-} from 'react';
+import { experimental_taintUniqueValue } from 'react';
 
 /**
  * Tainted Data Protection: Platform Master Security Keys
@@ -26,59 +23,6 @@ export function taintServerSecret(
   } catch (error) {
     if (process.env.NODE_ENV !== 'production') {
       console.warn(`[Taint Warning] Failed to taint platform master secret "${secretIdentifier}":`, error);
-    }
-  }
-}
-
-/**
- * Tainted Data Protection: Raw Admin & Governance Objects
- * Uses React's experimental_taintObjectReference to lock down raw admin credentials,
- * platform audit logs, and infrastructure keys. If passed directly to a Client Component,
- * React immediately throws a build/runtime boundary exception.
- */
-export function taintRawUserData<T extends object>(
-  rawData: T,
-  resourceName: string = 'Raw Admin Credential Record'
-): T {
-  if (!rawData || typeof rawData !== 'object') {
-    return rawData;
-  }
-
-  try {
-    experimental_taintObjectReference(
-      `[SECURITY ERROR] Data Leak Violation: ${resourceName} contains sensitive root governance credentials and cannot be passed directly to Client Components. Extract a sanitized Public DTO first.`,
-      rawData
-    );
-  } catch (error) {
-    if (process.env.NODE_ENV !== 'production') {
-      console.warn(`[Taint Warning] Failed to taint object reference for "${resourceName}":`, error);
-    }
-  }
-
-  return rawData;
-}
-
-/**
- * Tainted Data Protection: Specific Unique Admin Governance Fields
- */
-export function taintSensitiveUserField(
-  fieldValue: string | undefined | null,
-  fieldName: string,
-  lifetime: object = globalThis
-): void {
-  if (!fieldValue || typeof fieldValue !== 'string') {
-    return;
-  }
-
-  try {
-    experimental_taintUniqueValue(
-      `[SECURITY ERROR] Governance Violation: Sensitive root field "${fieldName}" cannot be transmitted to client components.`,
-      lifetime,
-      fieldValue
-    );
-  } catch (error) {
-    if (process.env.NODE_ENV !== 'production') {
-      console.warn(`[Taint Warning] Failed to taint unique governance field "${fieldName}":`, error);
     }
   }
 }

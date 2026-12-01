@@ -70,11 +70,3 @@ export async function requireAdminPageSession(loginRedirect = '/login'): Promise
   }
   return verified;
 }
-
-export async function requireAdminServerAction(): Promise<VerifiedAdminSession> {
-  const verified = await getVerifiedAdminSession();
-  if (!verified) {
-    throw new Error('Unauthorized: valid Super Admin authentication and access token required.');
-  }
-  return verified;
-}
