@@ -65,23 +65,12 @@ export interface TenantItem {
 }
 
 export interface TenantRecord extends TenantItem {
-  legalName?: string;
-  logoUrl?: string;
-  phone?: string;
-  country: string;
-  group: 'ENTERPRISE_PARTNER' | 'GROWTH_BOUTIQUE' | 'NEW_COHORT' | 'SANDBOX';
-  verificationStatus: 'VERIFIED' | 'UNDER_REVIEW' | 'UNVERIFIED';
   lifecycleStatus: TenantLifecycleStatus;
+  /** Admin-granted try-ons, spent after the monthly allowance. */
+  tryOnExtra: number;
   subscriptionStatus: 'ACTIVE' | 'TRIALING' | 'PAST_DUE' | 'CANCELLED' | 'EXPIRED';
-  teamCount: number;
   marketplacePublishedCount: number;
-  monthlySpend: number;
-  storageUsedMb: number;
-  storageLimitMb: number;
-  apiRequests30d: number;
   assignedSupportAgent?: string;
-  retentionGraceDays: number;
-  scheduledPurgeAt?: string;
   internalNotes: Array<{ id: string; author: string; note: string; at: string }>;
   timeline: Array<{ label: string; at: string; category: string }>;
 }
@@ -106,10 +95,7 @@ export interface PlatformUserRecord {
   tenantName?: string;
   roleLabel: string;
   status: 'ACTIVE' | 'SUSPENDED' | 'PENDING_VERIFICATION';
-  mfaEnabled: boolean;
   registeredAt: string;
-  lastLoginAt: string;
-  activeSessionsCount: number;
 }
 
 export interface PlanEntitlement {
@@ -241,23 +227,7 @@ export interface TryOnJobRecord {
   tenantName: string;
   productId: string;
   productName: string;
-  modelId: string;
-  provider: string;
   status: 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
-  queuePosition?: number;
-  durationMs: number;
-  creditsConsumed: number;
-  estProviderCostUsd: number;
-  retryCount: number;
-  failureCategory?:
-    | 'INVALID_INPUT'
-    | 'IMAGE_VALIDATION'
-    | 'PROVIDER_TIMEOUT'
-    | 'MODEL_FAILURE'
-    | 'STORAGE_FAILURE'
-    | 'NETWORK_ERROR'
-    | 'CREDIT_LIMIT'
-    | 'UNSUPPORTED_GARMENT';
   errorMessage?: string;
   privateMediaRedacted: boolean;
   createdAt: string;
@@ -365,7 +335,6 @@ export interface WebhookSubscription {
   events: string[];
   active: boolean;
   lastResponseCode: number;
-  retryCount: number;
   lastAttemptAt: string;
 }
 

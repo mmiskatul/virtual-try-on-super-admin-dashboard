@@ -71,7 +71,6 @@ export interface PlatformSliceState {
 export const PERSISTED_PLATFORM_KEYS = [
   'sidebarCollapsed',
   'openGroups',
-  'settings',
 ] as const;
 
 export type PersistedPlatformSlice = Pick<PlatformSliceState, (typeof PERSISTED_PLATFORM_KEYS)[number]>;
@@ -176,8 +175,8 @@ export const platformSlice = createSlice({
       state.backendTelemetry = action.payload;
     },
     // The backend is the source of truth: replace the list (an empty answer means no tenants). Local-only
-    // details (internal notes, timeline) are kept for tenants that were already loaded. Fields the backend does
-    // not provide (country, team size, storage, API usage) stay neutral instead of being invented.
+    // details (internal notes, timeline) are kept for tenants that were already loaded. Only fields the backend
+    // actually provides are kept on a tenant.
     mergeLiveTenants: (state, action: PayloadAction<any[]>) => {
       const raw = action.payload;
       if (!Array.isArray(raw)) return;
@@ -187,16 +186,7 @@ export const platformSlice = createSlice({
         const plan = r.subscription?.plan || prev?.plan || 'STARTER';
         const statusUpper = String(r.status || 'ACTIVE').toUpperCase();
         return {
-          country: '—',
-          group: 'NEW_COHORT',
-          verificationStatus: 'UNVERIFIED',
-          teamCount: 0,
           marketplacePublishedCount: Number(r.marketplacePublishedCount ?? 0),
-          monthlySpend: 0,
-          storageUsedMb: 0,
-          storageLimitMb: 0,
-          apiRequests30d: 0,
-          retentionGraceDays: 0,
           internalNotes: [],
           timeline: [],
           ...(prev || {}),
@@ -219,6 +209,7 @@ export const platformSlice = createSlice({
           gmv: Number(r.totalRevenue ?? 0),
           tryOnUsed: Number(r.subscription?.tryOnUsed ?? 0),
           tryOnQuota: Number(r.subscription?.tryOnMonthlyQuota ?? 0),
+          tryOnExtra: Number(r.subscription?.extraCredits ?? 0),
           joinedDate: r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : prev?.joinedDate || '',
         };
       });
@@ -247,14 +238,8 @@ export const platformSlice = createSlice({
         tenantName: state.tenants.find((t) => t.id === j.tenantId)?.name || j.tenantId,
         productId: j.productId || 'unknown',
         productName: j.productName || j.productId || 'Garment SKU',
-        modelId: j.model || 'unknown',
-        provider: j.provider || 'unknown',
         status: (j.status || 'COMPLETED') as TryOnJobRecord['status'],
-        durationMs: Number(j.latencyMs || 0),
-        creditsConsumed: j.status === 'FAILED' ? 0 : 1,
-        estProviderCostUsd: Number(j.estProviderCostUsd ?? 0),
-        retryCount: Number(j.retryCount || 0),
-        errorMessage: j.error || undefined,
+        errorMessage: j.errorCode || undefined,
         privateMediaRedacted: true,
         createdAt: j.createdAt ? new Date(j.createdAt).toLocaleString('en-US') : '',
       }));
@@ -317,17 +302,6 @@ export const platformSlice = createSlice({
         : [...state.openGroups, id];
     },
 
-    addTenantRecord: (state, action: PayloadAction<TenantRecord>) => {
-      const record = action.payload;
-      state.tenants = [record, ...state.tenants];
-      appendPlatformAudit(
-        state,
-        'TENANT_CREATED',
-        record.name,
-        `Provisioned ${record.slug} (${record.plan})`,
-        record.id
-      );
-    },
     updateTenantLifecycle: (
       state,
       action: PayloadAction<{ id: string; lifecycleStatus: TenantLifecycleStatus; reason: string }>
@@ -343,10 +317,6 @@ export const platformSlice = createSlice({
           ...t,
           lifecycleStatus,
           status: suspended ? 'SUSPENDED' : 'ACTIVE',
-          scheduledPurgeAt:
-            lifecycleStatus === 'OFFBOARDING' || lifecycleStatus === 'CANCELLED'
-              ? new Date(Date.now() + t.retentionGraceDays * 86400000).toISOString().slice(0, 10)
-              : undefined,
           timeline: [
             {
               label: `Lifecycle moved to ${lifecycleStatus}: ${reason}`,
@@ -433,12 +403,6 @@ export const platformSlice = createSlice({
       state.users = state.users.map((u) => (u.id === id ? { ...u, status } : u));
       appendPlatformAudit(state, 'USER_STATUS_CHANGED', id, `Status -> ${status}`);
     },
-    revokeUserSessions: (state, action: PayloadAction<string>) => {
-      const id = action.payload;
-      state.users = state.users.map((u) => (u.id === id ? { ...u, activeSessionsCount: 0 } : u));
-      appendPlatformAudit(state, 'USER_SESSIONS_REVOKED', id, 'Invalidated active JWT/refresh sessions');
-    },
-
     updateRefundStatus: (
       state,
       action: PayloadAction<{ id: string; status: RefundRequest['status'] }>
@@ -476,58 +440,6 @@ export const platformSlice = createSlice({
         `Updated ${Object.keys(action.payload).join(', ')}`
       );
     },
-    retryTryOnJob: (state, action: PayloadAction<string>) => {
-      const id = action.payload;
-      state.tryOnJobs = state.tryOnJobs.map((j) =>
-        j.id === id ? { ...j, status: 'QUEUED', retryCount: j.retryCount + 1, errorMessage: undefined } : j
-      );
-      appendPlatformAudit(state, 'TRYON_JOB_RETRIED', id, 'Re-queued eligible failed generation job');
-    },
-    cancelTryOnJob: (state, action: PayloadAction<string>) => {
-      const id = action.payload;
-      state.tryOnJobs = state.tryOnJobs.map((j) => (j.id === id ? { ...j, status: 'CANCELLED' } : j));
-      appendPlatformAudit(state, 'TRYON_JOB_CANCELLED', id, 'Cancelled queued generation job');
-    },
-    adjustTenantCredits: (
-      state,
-      action: PayloadAction<{
-        tenantId: string;
-        delta: number;
-        reason: string;
-        type: CreditLedgerEntry['type'];
-      }>
-    ) => {
-      const { tenantId, delta, reason, type } = action.payload;
-      const tenant = state.tenants.find((t) => t.id === tenantId);
-      if (!tenant) return;
-      const nextQuota = Math.max(0, tenant.tryOnQuota + delta);
-      const balanceAfter = Math.max(0, nextQuota - tenant.tryOnUsed);
-      tenant.tryOnQuota = nextQuota;
-      state.creditLedger = [
-        {
-          id: `crd_${Date.now()}`,
-          tenantId,
-          tenantName: tenant.name,
-          type,
-          delta,
-          balanceAfter,
-          reason,
-          actor: state.adminEmail,
-          referenceId: `REF-${Date.now().toString().slice(-6)}`,
-          createdAt: new Date().toLocaleString('en-US'),
-        },
-        ...state.creditLedger,
-      ];
-      appendPlatformAudit(
-        state,
-        'CREDIT_LEDGER_ADJUSTED',
-        tenant.name,
-        `${delta > 0 ? `+${delta}` : delta} (${type})`,
-        tenantId,
-        reason
-      );
-    },
-
     moderateProduct: (
       state,
       action: PayloadAction<{
@@ -610,50 +522,6 @@ export const platformSlice = createSlice({
         f.key === key ? { ...f, ...partial, updatedAt: new Date().toISOString().slice(0, 10) } : f
       );
       appendPlatformAudit(state, 'FEATURE_FLAG_UPDATED', key, `Updated ${Object.keys(partial).join(', ')}`);
-    },
-    addWebhook: (state, action: PayloadAction<{ url: string; events: string[] }>) => {
-      const { url, events } = action.payload;
-      state.webhooks = [
-        {
-          id: `wh_${Date.now()}`,
-          url,
-          events,
-          active: true,
-          lastResponseCode: 200,
-          retryCount: 0,
-          lastAttemptAt: 'Pending test delivery',
-        },
-        ...state.webhooks,
-      ];
-      appendPlatformAudit(state, 'WEBHOOK_REGISTERED', url, `Events: ${events.join(', ')}`);
-    },
-    updateSettings: (state, action: PayloadAction<Partial<PlatformGlobalSettings>>) => {
-      state.settings = { ...state.settings, ...action.payload };
-      appendPlatformAudit(
-        state,
-        'PLATFORM_SETTINGS_UPDATED',
-        'Global Config',
-        `Modified ${Object.keys(action.payload).join(', ')}`
-      );
-    },
-    recordAudit: (
-      state,
-      action: PayloadAction<{
-        action: string;
-        target: string;
-        details: string;
-        tenantContext?: string;
-        reason?: string;
-      }>
-    ) => {
-      appendPlatformAudit(
-        state,
-        action.payload.action,
-        action.payload.target,
-        action.payload.details,
-        action.payload.tenantContext,
-        action.payload.reason
-      );
     },
   },
 });

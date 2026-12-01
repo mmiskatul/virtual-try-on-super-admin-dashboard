@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  KeyRound,
   Lock,
   Search,
   ShieldCheck,
@@ -11,7 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { usePlatformStore } from '../../stores/usePlatformStore';
-import { useAdminUiStore } from '../../stores/useAdminUiStore';
+import { notify } from '../../lib/notify';
 import { useMounted } from '../../hooks/useMounted';
 import { ApiError, superAdminApi, type RbacCatalog } from '../../lib/api';
 import { hasBackendPermission } from '../../config/permissions';
@@ -22,14 +21,15 @@ import {
   ConfirmActionDialog,
   EmptyPanel,
   MetricCard,
+  ComingSoon,
   SectionPanel,
   StatusPill,
+  TabBar,
 } from '../../components/shared/AdminUi';
 import { Button } from '../../components/ui/button';
 
 export type UsersStaffTab =
   | 'users'
-  | 'roles'
   | 'invitations'
   | 'staff'
   | 'staff-roles'
@@ -46,13 +46,9 @@ export function UsersStaffView({
   const { can, rbac } = usePermissions();
   const users = usePlatformStore((s) => s.users);
   const updateUserStatus = usePlatformStore((s) => s.updateUserStatus);
-  const revokeUserSessions = usePlatformStore((s) => s.revokeUserSessions);
-  const recordAudit = usePlatformStore((s) => s.recordAudit);
 
-  const showToast = useAdminUiStore((s) => s.showToast);
-  const hideToast = useAdminUiStore((s) => s.hideToast);
 
-  const [tab, setTab] = useState<UsersStaffTab>(initialTab);
+  const tab = initialTab;
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('ALL');
   const [selectedMatrixRole, setSelectedMatrixRole] = useState('');
@@ -67,7 +63,7 @@ export function UsersStaffView({
 
   const canManageUsers = can('users', 'suspend');
   const safeUsers = mounted ? users : [];
-  const isRoleTab = tab === 'staff-roles' || tab === 'roles' || tab === 'permissions';
+  const isRoleTab = tab === 'staff-roles' || tab === 'permissions';
 
   // Roles and permissions come from the backend; they are not editable in the dashboard.
   useEffect(() => {
@@ -103,11 +99,6 @@ export function UsersStaffView({
   }, [platformPermissions]);
   const matrixRole = platformRoles.find((r) => r.code === selectedMatrixRole) || platformRoles[0];
 
-  const notify = (msg: string) => {
-    showToast(msg);
-    setTimeout(hideToast, 3000);
-  };
-
   if (userId) {
     const user = safeUsers.find((u) => u.id === userId);
     return (
@@ -116,7 +107,7 @@ export function UsersStaffView({
           <AdminPageHeader
             eyebrow="Identity Inspection"
             title={user ? user.name : `User ${userId}`}
-            subtitle="Inspect tenant association, MFA compliance, and active sessions. Credentials and secret hashes are strictly masked."
+            subtitle="Account details and access status. Passwords are never shown."
             actions={
               <Link href="/admin/users">
                 <Button variant="outline" size="sm">Back to Users</Button>
@@ -132,8 +123,6 @@ export function UsersStaffView({
                 <div><span className="text-slate-400">Email</span><p className="font-semibold break-all">{user.email}</p></div>
                 <div><span className="text-slate-400">Category</span><p className="font-bold">{user.category}</p></div>
                 <div><span className="text-slate-400">Associated Tenant</span><p>{user.tenantName || 'Global'}</p></div>
-                <div><span className="text-slate-400">MFA Enforcement</span><p><StatusPill status={user.mfaEnabled ? 'ACTIVE' : 'PENDING'} /></p></div>
-                <div><span className="text-slate-400">Active Sessions</span><p className="font-bold">{user.activeSessionsCount}</p></div>
               </div>
               <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
                 <Button
@@ -147,26 +136,11 @@ export function UsersStaffView({
                 >
                   {user.status === 'ACTIVE' ? 'Suspend User' : 'Reactivate User'}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!canManageUsers || user.activeSessionsCount === 0}
-                  onClick={() => {
-                    revokeUserSessions(user.id);
-                    notify(`Revoked ${user.activeSessionsCount} session(s) for ${user.email}.`);
-                  }}
-                >
-                  Revoke Active Sessions
+                <Button size="sm" variant="outline" disabled>
+                  Revoke Sessions (coming soon)
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    recordAudit('PASSWORD_RESET_DISPATCHED', user.email, 'Initiated standard password reset token workflow');
-                    notify('Triggered secure password-reset email flow (never sets password manually).');
-                  }}
-                >
-                  Send Password Reset Flow
+                <Button size="sm" variant="outline" disabled>
+                  Send Password Reset (coming soon)
                 </Button>
               </div>
             </SectionPanel>
@@ -200,37 +174,24 @@ export function UsersStaffView({
         <AdminPageHeader
           eyebrow="Identity & Access Management"
           title="Platform Users, Staff & Granular RBAC Matrix"
-          subtitle="Govern all 5 user tiers across multi-tenant organizations, enforce MFA on privileged staff roles, and manage permissions."
+          subtitle="See every user account, suspend or reactivate it, and review what each staff role can do."
         />
 
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
-          {[
-            ['users', 'All Users (100)', '/admin/users'],
+        <TabBar
+          active={tab}
+          tabs={[
+            ['users', `All Users (${safeUsers.length})`, '/admin/users'],
             ['invitations', 'Pending Invitations', '/admin/users/invitations'],
             ['staff', 'Platform Staff', '/admin/staff'],
             ['staff-roles', 'Staff Roles & Custom', '/admin/staff/roles'],
             ['permissions', 'Permissions Matrix', '/admin/staff/permissions'],
-          ].map(([id, lbl, href]) => (
-            <Link
-              key={id}
-              href={href}
-              onClick={() => setTab(id as UsersStaffTab)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 ${
-                tab === id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200'
-              }`}
-            >
-              {lbl}
-            </Link>
-          ))}
-        </div>
+          ]}
+        />
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           <MetricCard label="Total Platform Identities" value={safeUsers.length} icon={<Users className="w-4 h-4" />} />
           <MetricCard label="Brand Owners & Staff" value={safeUsers.filter((u) => u.category.startsWith('BRAND')).length} icon={<UserCheck className="w-4 h-4" />} />
           <MetricCard label="Platform Staff + Super Admins" value={safeUsers.filter((u) => u.category === 'SUPER_ADMIN' || u.category === 'PLATFORM_STAFF').length} icon={<ShieldCheck className="w-4 h-4 text-indigo-600" />} />
-          <MetricCard label="MFA Enabled Accounts" value={safeUsers.filter((u) => u.mfaEnabled).length} icon={<KeyRound className="w-4 h-4 text-emerald-600" />} />
         </div>
 
         {(tab === 'users' || tab === 'invitations' || tab === 'staff') && (
@@ -280,11 +241,8 @@ export function UsersStaffView({
                     <span className="font-semibold text-slate-800">{u.category.replace(/_/g, ' ')}</span>
                     <span>•</span>
                     <span>{u.tenantName || 'Global'}</span>
-                    <span>•</span>
-                    <span>MFA: {u.mfaEnabled ? 'ON' : 'OFF'}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                    <span className="text-[11px] text-slate-400">{u.lastLoginAt}</span>
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                     <div className="flex items-center gap-1.5 shrink-0">
                       <Link href={`/admin/users/${u.id}`}>
                         <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]">Inspect</Button>
@@ -319,9 +277,7 @@ export function UsersStaffView({
                     <th className="py-2 pr-4">User</th>
                     <th className="py-2 pr-4">Category / Role</th>
                     <th className="py-2 pr-4">Tenant Context</th>
-                    <th className="py-2 pr-4">MFA</th>
                     <th className="py-2 pr-4">Status</th>
-                    <th className="py-2 pr-4">Last Login</th>
                     <th className="py-2 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -340,12 +296,8 @@ export function UsersStaffView({
                       </td>
                       <td className="py-2.5 pr-4 text-slate-600">{u.tenantName}</td>
                       <td className="py-2.5 pr-4">
-                        <StatusPill status={u.mfaEnabled ? 'ACTIVE' : 'DISABLED'} />
-                      </td>
-                      <td className="py-2.5 pr-4">
                         <StatusPill status={u.status} />
                       </td>
-                      <td className="py-2.5 pr-4 text-slate-500">{u.lastLoginAt}</td>
                       <td className="py-2.5 text-right">
                         <div className="inline-flex gap-1.5">
                           <Link href={`/admin/users/${u.id}`}>
@@ -394,7 +346,8 @@ export function UsersStaffView({
 
             {catalog && (
               <>
-                <SectionPanel title="Platform Roles" subtitle="Roles marked MFA require multi-factor sign-in.">
+                <SectionPanel title="Platform Roles">
+                  <ComingSoon>Multi-factor sign-in is not available yet.</ComingSoon>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     {platformRoles.map((r) => {
                       const staffCount = safeUsers.filter((u) => u.roleLabel === r.code).length;
@@ -404,7 +357,6 @@ export function UsersStaffView({
                             <p className="font-bold text-slate-900">{r.name}</p>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {r.code === rbac.role && <StatusPill status="ACTIVE" />}
-                              {r.mfaRequired && <StatusPill status="VERIFIED" />}
                             </div>
                           </div>
                           <p className="text-slate-500">{r.description}</p>

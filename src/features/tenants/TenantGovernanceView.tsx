@@ -7,14 +7,13 @@ import {
   Building2,
   CheckCircle2,
   Eye,
-  MailPlus,
   Plus,
   Search,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react';
 import { usePlatformStore } from '../../stores/usePlatformStore';
-import { useAdminUiStore } from '../../stores/useAdminUiStore';
+import { notify } from '../../lib/notify';
 import { useMounted } from '../../hooks/useMounted';
 import { usePermissions } from '../../hooks/usePermissions';
 import { TenantLifecycleStatus } from '../../types';
@@ -25,8 +24,10 @@ import {
   EmptyPanel,
   InlineAlert,
   MetricCard,
+  ComingSoon,
   SectionPanel,
   StatusPill,
+  TabBar,
 } from '../../components/shared/AdminUi';
 import { Button } from '../../components/ui/button';
 
@@ -70,8 +71,6 @@ export function TenantGovernanceView({
   const loadTenantAdminContext = usePlatformStore((s) => s.loadTenantAdminContext);
   const startImpersonation = usePlatformStore((s) => s.startImpersonation);
 
-  const showToast = useAdminUiStore((s) => s.showToast);
-  const hideToast = useAdminUiStore((s) => s.hideToast);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -79,23 +78,17 @@ export function TenantGovernanceView({
   const [confirmModal, setConfirmModal] = useState<{
     title: string;
     description: string;
-    twoPerson?: string;
     confirmLabel: string;
     onRun: (reason: string) => void;
   } | null>(null);
 
-  // Create tenant wizard state (explicitly invites owner without creating passwords)
-  const [newBizName, setNewBizName] = useState('');
+  // Create tenant form: only the fields the backend stores
   const [newBrandName, setNewBrandName] = useState('');
-  const [newOwnerName, setNewOwnerName] = useState('');
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
-  const [newPhone, setNewPhone] = useState('');
-  const [newCountry, setNewCountry] = useState('Bangladesh');
   const [newPlan, setNewPlan] = useState('PRO');
-  const [newStatus, setNewStatus] = useState<TenantLifecycleStatus>('TRIAL');
 
   // Detail tab internal controls
-  const [subTab, setSubTab] = useState<TenantSubTab>(detailTab);
+  const subTab = detailTab;
   const [noteDraft, setNoteDraft] = useState('');
   const [agentDraft, setAgentDraft] = useState('');
 
@@ -114,11 +107,6 @@ export function TenantGovernanceView({
 
   const safeTenants = mounted ? tenants : [];
 
-  const notify = (msg: string) => {
-    showToast(msg);
-    setTimeout(hideToast, 3200);
-  };
-
   const handleLifecycleChange = async (
     id: string,
     next: TenantLifecycleStatus,
@@ -136,8 +124,8 @@ export function TenantGovernanceView({
         <div className="space-y-6 max-w-3xl">
           <AdminPageHeader
             eyebrow="Tenant Provisioning"
-            title="Create Brand Tenant & Send Owner Invite"
-            subtitle="Provision an isolated multi-tenant brand workspace. Owners establish credentials through verification email rather than staff-assigned passwords."
+            title="Create Brand Tenant"
+            subtitle="Creates a brand workspace on the chosen plan."
             actions={
               <Link href="/admin/tenants">
                 <Button variant="outline" size="sm">Back to Directory</Button>
@@ -145,18 +133,14 @@ export function TenantGovernanceView({
             }
           />
 
-          <InlineAlert tone="info">
-            <span>
-              <strong>Security Guarantee:</strong> Platform administrators never create or store plaintext merchant passwords. Provisioning triggers an isolated owner onboarding invitation workflow.
-            </span>
-          </InlineAlert>
+          <ComingSoon>Owner invitation emails are not sent yet. Contact the brand owner yourself after creating the tenant.</ComingSoon>
 
           <SectionPanel title="Merchant Organization & Entitlements">
             <form
               className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs"
               onSubmit={async (e) => {
                 e.preventDefault();
-                const slug = (newBrandName || newBizName)
+                const slug = newBrandName
                   .toLowerCase()
                   .replace(/[^a-z0-9]+/g, '-')
                   .replace(/^-|-$/g, '');
@@ -167,20 +151,10 @@ export function TenantGovernanceView({
                   planSlug: newPlan,
                 });
                 if (!created.ok) return;
-                notify(`Provisioned ${newBrandName.trim()} and queued invitation to ${newOwnerEmail.trim()}.`);
+                notify(`Created ${newBrandName.trim()}. No invitation email was sent.`);
                 router.push(created.id ? `/admin/tenants/${created.id}` : '/admin/tenants');
               }}
             >
-              <label className="space-y-1">
-                <span className="font-semibold text-slate-700">Legal Business Name</span>
-                <input
-                  required
-                  value={newBizName}
-                  onChange={(e) => setNewBizName(e.target.value)}
-                  placeholder="e.g. Deshi Couture Ltd."
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
-                />
-              </label>
               <label className="space-y-1">
                 <span className="font-semibold text-slate-700">Public Brand Name</span>
                 <input
@@ -192,40 +166,13 @@ export function TenantGovernanceView({
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-semibold text-slate-700">Primary Owner Name</span>
-                <input
-                  required
-                  value={newOwnerName}
-                  onChange={(e) => setNewOwnerName(e.target.value)}
-                  placeholder="Full name"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-semibold text-slate-700">Owner Invitation Email</span>
+                <span className="font-semibold text-slate-700">Owner Contact Email</span>
                 <input
                   required
                   type="email"
                   value={newOwnerEmail}
                   onChange={(e) => setNewOwnerEmail(e.target.value)}
                   placeholder="founder@brand.com"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-semibold text-slate-700">Phone</span>
-                <input
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="+880-17..."
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-semibold text-slate-700">Country</span>
-                <input
-                  value={newCountry}
-                  onChange={(e) => setNewCountry(e.target.value)}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2"
                 />
               </label>
@@ -243,22 +190,9 @@ export function TenantGovernanceView({
                   ))}
                 </select>
               </label>
-              <label className="space-y-1">
-                <span className="font-semibold text-slate-700">Initial Lifecycle Status</span>
-                <select
-                  value={newStatus}
-                  onChange={(e) => setNewStatus(e.target.value as TenantLifecycleStatus)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
-                >
-                  <option value="TRIAL">14-Day Trial</option>
-                  <option value="ACTIVE">Active Paid</option>
-                  <option value="ONBOARDING">Onboarding</option>
-                  <option value="PENDING_VERIFICATION">Pending Verification</option>
-                </select>
-              </label>
               <div className="sm:col-span-2 flex justify-end pt-2">
                 <Button type="submit" disabled={!canCreate} className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white">
-                  <MailPlus className="w-3.5 h-3.5" /> Provision Tenant & Dispatch Invite
+                  <Plus className="w-3.5 h-3.5" /> Create Tenant
                 </Button>
               </div>
             </form>
@@ -278,15 +212,16 @@ export function TenantGovernanceView({
     const tenantTickets = tickets.filter((tkt) => tkt.tenantId === tenantId);
     const tenantAudit = auditEvents.filter((a) => a.tenantContext === tenantId);
 
-    const DETAIL_TABS: Array<{ id: TenantSubTab; label: string; href: string }> = [
-      { id: 'overview', label: 'Overview', href: `/admin/tenants/${tenantId}` },
-      { id: 'users', label: `Users (${tenantUsers.length})`, href: `/admin/tenants/${tenantId}/users` },
-      { id: 'subscription', label: 'Subscription & Billing', href: `/admin/tenants/${tenantId}/subscription` },
-      { id: 'usage', label: 'Usage & Quotas', href: `/admin/tenants/${tenantId}/usage` },
-      { id: 'products', label: 'Products', href: `/admin/tenants/${tenantId}/products` },
-      { id: 'try-on', label: 'Try-On Jobs', href: `/admin/tenants/${tenantId}/try-on` },
-      { id: 'activity', label: 'Timeline & Audit', href: `/admin/tenants/${tenantId}/activity` },
-      { id: 'settings', label: 'Lifecycle & Support', href: `/admin/tenants/${tenantId}/settings` },
+    const base = `/admin/tenants/${tenantId}`;
+    const DETAIL_TABS: Array<[TenantSubTab, string, string]> = [
+      ['overview', 'Overview', base],
+      ['users', `Users (${tenantUsers.length})`, `${base}/users`],
+      ['subscription', 'Subscription & Billing', `${base}/subscription`],
+      ['usage', 'Usage & Quotas', `${base}/usage`],
+      ['products', 'Products', `${base}/products`],
+      ['try-on', 'Try-On Jobs', `${base}/try-on`],
+      ['activity', 'Timeline & Audit', `${base}/activity`],
+      ['settings', 'Lifecycle & Support', `${base}/settings`],
     ];
 
     return (
@@ -295,7 +230,7 @@ export function TenantGovernanceView({
           <AdminPageHeader
             eyebrow="Isolated Tenant Inspection"
             title={tenant ? tenant.name : `Tenant ${tenantId}`}
-            subtitle={tenant ? `${tenant.legalName} • Slug: /${tenant.slug} • Country: ${tenant.country}` : ''}
+            subtitle={tenant ? `Slug: /${tenant.slug}` : ''}
             actions={
               <Link href="/admin/tenants">
                 <Button variant="outline" size="sm">Back to Tenants</Button>
@@ -307,22 +242,7 @@ export function TenantGovernanceView({
             <EmptyPanel title="Tenant not found" description="No brand organization matches this tenant ID." />
           ) : (
             <>
-              <div className="flex flex-wrap gap-1.5">
-                {DETAIL_TABS.map((t) => (
-                  <Link
-                    key={t.id}
-                    href={t.href}
-                    onClick={() => setSubTab(t.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                      subTab === t.id
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    {t.label}
-                  </Link>
-                ))}
-              </div>
+              <TabBar active={detailTab} tabs={DETAIL_TABS} />
 
               {subTab === 'overview' && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -331,7 +251,6 @@ export function TenantGovernanceView({
                       <div><span className="text-slate-400">Tenant ID</span><p className="font-mono font-bold">{tenant.id}</p></div>
                       <div><span className="text-slate-400">Owner</span><p className="font-bold">{tenant.owner}</p></div>
                       <div><span className="text-slate-400">Email</span><p>{tenant.email}</p></div>
-                      <div><span className="text-slate-400">Verification</span><p><StatusPill status={tenant.verificationStatus} /></p></div>
                       <div><span className="text-slate-400">Registered</span><p>{tenant.joinedDate}</p></div>
                       <div><span className="text-slate-400">Support Owner</span><p>{tenant.assignedSupportAgent || 'Unassigned'}</p></div>
                     </div>
@@ -436,7 +355,6 @@ export function TenantGovernanceView({
                     <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
                       <div>
                         <p className="font-bold text-slate-900">Active Plan: {tenant.plan}</p>
-                        <p className="text-slate-500">Monthly Spend: ৳{tenant.monthlySpend} BDT</p>
                       </div>
                       <select
                         disabled={!canChangePlan}
@@ -470,11 +388,10 @@ export function TenantGovernanceView({
               )}
 
               {subTab === 'usage' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <MetricCard label="Catalog Products" value={tenant.productsCount} />
-                  <MetricCard label="AI Try-On Used / Cap" value={`${tenant.tryOnUsed} / ${tenant.tryOnQuota}`} />
-                  <MetricCard label="Storage (MB)" value={`${tenant.storageUsedMb} / ${tenant.storageLimitMb}`} />
-                  <MetricCard label="30d API Requests" value={tenant.apiRequests30d.toLocaleString('en-US')} />
+                  <MetricCard label="Monthly Allowance Used" value={`${tenant.tryOnUsed} / ${tenant.tryOnQuota}`} />
+                  <MetricCard label="Extra Credits Left" value={tenant.tryOnExtra} />
                 </div>
               )}
 
@@ -537,9 +454,7 @@ export function TenantGovernanceView({
               {subTab === 'settings' && (
                 <SectionPanel title="Tenant Lifecycle, Support Assignment & Retention Policy">
                   <InlineAlert tone="warning">
-                    <span>
-                      Suspending or cancelling a tenant preserves data for a configurable grace period ({tenant.retentionGraceDays} days) for data export before scheduled purge.
-                    </span>
+                    <span>Suspending blocks the brand's access and storefront. Its data is kept.</span>
                   </InlineAlert>
                   <div className="flex flex-wrap gap-2 pt-2">
                     <Button
@@ -567,24 +482,8 @@ export function TenantGovernanceView({
                     >
                       Suspend Tenant
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={!canSuspend}
-                      onClick={() =>
-                        setConfirmModal({
-                          title: `Schedule Offboarding & Retention Grace (${tenant.retentionGraceDays}d)?`,
-                          description: 'Starts post-cancellation retention countdown without immediately purging tenant records.',
-                          twoPerson: 'Tenant permanent purge scheduling requires two-person approval verification.',
-                          confirmLabel: 'Schedule Offboarding',
-                          onRun: (reason) => {
-                            handleLifecycleChange(tenant.id, 'OFFBOARDING', reason);
-                            setConfirmModal(null);
-                          },
-                        })
-                      }
-                    >
-                      Schedule Offboarding ({tenant.retentionGraceDays}d Grace)
+                    <Button size="sm" variant="outline" disabled>
+                      Schedule Offboarding (coming soon)
                     </Button>
                     <select
                       value={agentDraft}
@@ -623,7 +522,6 @@ export function TenantGovernanceView({
             title={confirmModal?.title || ''}
             description={confirmModal?.description || ''}
             requireReason
-            twoPersonApprovalNote={confirmModal?.twoPerson}
             confirmLabel={confirmModal?.confirmLabel}
             onConfirm={(r) => confirmModal?.onRun(r)}
             onCancel={() => setConfirmModal(null)}
@@ -745,13 +643,13 @@ export function TenantGovernanceView({
                         </div>
                         <div className="text-right">
                           <span className="text-slate-400 block">Plan & GMV</span>
-                          <span className="font-bold text-slate-900 block">{t.plan} (${t.monthlySpend}/mo)</span>
-                          <span className="text-slate-600 font-semibold tabular-nums">GMV ${t.gmv.toLocaleString('en-US')}</span>
+                          <span className="font-bold text-slate-900 block">{t.plan}</span>
+                          <span className="text-slate-600 font-semibold tabular-nums">GMV ৳{t.gmv.toLocaleString('en-US')}</span>
                         </div>
                       </div>
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-slate-500">AI Credits: <strong className="text-slate-800">{t.tryOnUsed.toLocaleString('en-US')} / {t.tryOnQuota.toLocaleString('en-US')}</strong></span>
+                          <span className="text-slate-500">AI Credits: <strong className="text-slate-800">{t.tryOnUsed.toLocaleString('en-US')} / {t.tryOnQuota.toLocaleString('en-US')}</strong>{t.tryOnExtra > 0 && ` + ${t.tryOnExtra.toLocaleString('en-US')} extra`}</span>
                           <span className="text-slate-500">{t.productsCount} SKUs / {t.marketplacePublishedCount} pub</span>
                         </div>
                         <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
@@ -836,7 +734,6 @@ export function TenantGovernanceView({
                         </td>
                         <td className="py-3 pr-4">
                           <p className="font-bold text-slate-900">{t.plan}</p>
-                          <p className="text-[11px] text-slate-500">৳{t.monthlySpend}/mo</p>
                         </td>
                         <td className="py-3 pr-4 text-slate-600">
                           {t.productsCount} SKUs / {t.marketplacePublishedCount} pub
@@ -845,6 +742,7 @@ export function TenantGovernanceView({
                           <p className="font-semibold text-slate-800">
                             {t.tryOnUsed.toLocaleString('en-US')} / {t.tryOnQuota.toLocaleString('en-US')}
                           </p>
+                          {t.tryOnExtra > 0 && <p className="text-[11px] text-slate-500">+ {t.tryOnExtra.toLocaleString('en-US')} extra</p>}
                           <div className="w-24 h-1.5 rounded-full bg-slate-100 mt-1 overflow-hidden">
                             <div
                               className={`h-full rounded-full ${pct > 90 ? 'bg-rose-500' : 'bg-indigo-600'}`}

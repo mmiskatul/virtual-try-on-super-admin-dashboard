@@ -247,19 +247,10 @@ export const superAdminApi = {
     });
   },
 
-  // Usage, quota and generation ledger
-  getUsageSummary: () => {
-    return request<any[]>(`${BACKEND_API_URL}/api/v1/admin/usage`);
-  },
-
+  // Generation jobs
   getGenerations: (tenantId?: string, limit = 50) => {
     const qs = new URLSearchParams({ limit: String(limit), ...(tenantId ? { tenantId } : {}) });
     return request<any[]>(`${BACKEND_API_URL}/api/v1/admin/generations?${qs}`);
-  },
-
-  getUsageLedger: (tenantId?: string, limit = 50) => {
-    const qs = new URLSearchParams({ limit: String(limit), ...(tenantId ? { tenantId } : {}) });
-    return request<any[]>(`${BACKEND_API_URL}/api/v1/admin/usage-ledger?${qs}`);
   },
 
   updateTenantPlan: (
@@ -374,10 +365,6 @@ export const superAdminApi = {
       method: 'POST',
       body: JSON.stringify(payload)
     });
-  },
-
-  getUsers: () => {
-    return request<{ success: boolean; data: { users: any[] } }>(`${BACKEND_API_URL}/api/v1/admin/users`);
   },
 
   setUserStatus: (userId: string, status: 'ACTIVE' | 'SUSPENDED', reason?: string) => {
@@ -496,13 +483,6 @@ export const superAdminApi = {
   addWebhook: (payload: { url: string; events: string[]; tenantId?: string }) => {
     return request<{ success: boolean; data: any }>(`${BACKEND_API_URL}/api/v1/admin/webhooks`, {
       method: 'POST',
-      body: JSON.stringify(payload)
-    });
-  },
-
-  updateSettings: (payload: Record<string, unknown>) => {
-    return request<{ success: boolean; data: any }>(`${BACKEND_API_URL}/api/v1/admin/settings`, {
-      method: 'PUT',
       body: JSON.stringify(payload)
     });
   },

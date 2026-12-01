@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Activity,
-  AlertTriangle,
   Bell,
   Building2,
   ChevronDown,
@@ -21,7 +20,6 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LogOut,
-  Megaphone,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -38,7 +36,8 @@ import {
 import { ADMIN_NAV_GROUPS } from '../../config/navigation';
 import { usePermissions } from '../../hooks/usePermissions';
 import { usePlatformStore } from '../../stores/usePlatformStore';
-import { useAdminUiStore } from '../../stores/useAdminUiStore';
+import { useAppSelector } from '../../store/hooks';
+import { notify } from '../../lib/notify';
 import { usePlatformSync } from '../../hooks/usePlatformSync';
 import { deriveAlerts } from '../../lib/derivedAlerts';
 import { useMounted } from '../../hooks/useMounted';
@@ -54,12 +53,42 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   Globe,
   FileText,
   LifeBuoy,
-  Megaphone,
   Activity,
   ShieldAlert,
   Plug,
   Settings,
 };
+
+interface SearchResult {
+  category: string;
+  label: string;
+  sub: string;
+  href: string;
+}
+
+/** Result rows shared by the desktop dropdown and the mobile search panel. */
+function SearchResultList({ results, onSelect }: { results: SearchResult[]; onSelect: () => void }) {
+  return (
+    <>
+      {results.map((res) => (
+        <Link
+          key={`${res.category}:${res.label}:${res.href}`}
+          href={res.href}
+          onClick={onSelect}
+          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg hover:bg-slate-50 text-xs"
+        >
+          <div className="min-w-0">
+            <p className="font-bold text-slate-900 truncate">{res.label}</p>
+            <p className="text-[11px] text-slate-500 truncate">{res.sub}</p>
+          </div>
+          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0">
+            {res.category}
+          </span>
+        </Link>
+      ))}
+    </>
+  );
+}
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -73,7 +102,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const sidebarCollapsed = usePlatformStore((s) => s.sidebarCollapsed);
   const openGroups = usePlatformStore((s) => s.openGroups);
   const impersonation = usePlatformStore((s) => s.impersonation);
-  const settings = usePlatformStore((s) => s.settings);
 
   const tenants = usePlatformStore((s) => s.tenants);
   const users = usePlatformStore((s) => s.users);
@@ -88,9 +116,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const toggleNavGroup = usePlatformStore((s) => s.toggleNavGroup);
   const endImpersonation = usePlatformStore((s) => s.endImpersonation);
 
-  const toastMessage = useAdminUiStore((s) => s.toastMessage);
-  const showToast = useAdminUiStore((s) => s.showToast);
-  const hideToast = useAdminUiStore((s) => s.hideToast);
+  const toastMessage = useAppSelector((s) => s.ui.toastMessage);
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -128,7 +154,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q || q.length < 2) return [];
-    const results: Array<{ category: string; label: string; sub: string; href: string }> = [];
+    const results: SearchResult[] = [];
 
     if (can('tenants', 'view')) {
       tenants
@@ -202,8 +228,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     setSyncing(true);
     const live = await syncNow();
     setSyncing(false);
-    showToast(live ? 'Synchronized live platform data from :4000.' : 'Backend unreachable or not signed in — showing no live data.');
-    setTimeout(hideToast, 3000);
+    notify(live ? 'Synchronized live platform data from :4000.' : 'Backend unreachable or not signed in — showing no live data.');
   };
 
   return (
@@ -375,27 +400,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={async () => {
                 if (await endImpersonation()) {
-                  showToast('Exited controlled support view-as session.');
-                  setTimeout(hideToast, 3000);
+                  notify('Exited controlled support view-as session.');
                 }
               }}
               className="px-3 py-1 rounded-md bg-white text-amber-900 font-bold text-[11px]"
             >
               Exit View-As Session
             </button>
-          </div>
-        )}
-
-        {/* Maintenance Mode Alert Strip */}
-        {mounted && settings.maintenanceMode.enabled && (
-          <div className="bg-rose-600 text-white px-4 py-1.5 text-xs flex items-center justify-between">
-            <span className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="w-4 h-4" />
-              MAINTENANCE MODE ENABLED ({settings.maintenanceMode.scope}): {settings.maintenanceMode.message}
-            </span>
-            <Link href="/admin/system/health" className="underline font-bold">
-              Manage
-            </Link>
           </div>
         )}
 
@@ -441,22 +452,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             />
             {searchResults.length > 0 && (
               <div className="absolute left-0 right-0 mt-1 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-1 z-50 max-h-80 overflow-y-auto">
-                {searchResults.map((res, idx) => (
-                  <Link
-                    key={idx}
-                    href={res.href}
-                    onClick={() => setSearchQuery('')}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg hover:bg-slate-50 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-900 truncate">{res.label}</p>
-                      <p className="text-[11px] text-slate-500 truncate">{res.sub}</p>
-                    </div>
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0">
-                      {res.category}
-                    </span>
-                  </Link>
-                ))}
+                <SearchResultList results={searchResults} onSelect={() => setSearchQuery('')} />
               </div>
             )}
           </div>
@@ -594,25 +590,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               />
               {searchResults.length > 0 && (
                 <div className="mt-2 rounded-xl border border-slate-200 bg-white shadow-lg p-1.5 space-y-1 max-h-64 overflow-y-auto">
-                  {searchResults.map((res, idx) => (
-                    <Link
-                      key={idx}
-                      href={res.href}
-                      onClick={() => {
-                        setSearchQuery('');
-                        setMobileSearchOpen(false);
-                      }}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg hover:bg-slate-50 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-bold text-slate-900 truncate">{res.label}</p>
-                        <p className="text-[11px] text-slate-500 truncate">{res.sub}</p>
-                      </div>
-                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0">
-                        {res.category}
-                      </span>
-                    </Link>
-                  ))}
+                  <SearchResultList
+                    results={searchResults}
+                    onSelect={() => {
+                      setSearchQuery('');
+                      setMobileSearchOpen(false);
+                    }}
+                  />
                 </div>
               )}
             </div>

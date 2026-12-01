@@ -7,7 +7,6 @@ import {
   Building2,
   CheckCircle2,
   Coins,
-  Cpu,
   CreditCard,
   Download,
   Globe,
@@ -18,7 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { usePlatformStore } from '../../stores/usePlatformStore';
-import { useAdminUiStore } from '../../stores/useAdminUiStore';
+import { notify } from '../../lib/notify';
 import { useMounted } from '../../hooks/useMounted';
 import { usePlatformSync } from '../../hooks/usePlatformSync';
 import { deriveAlerts } from '../../lib/derivedAlerts';
@@ -51,9 +50,6 @@ export function ExecutiveOverviewView() {
   const modProducts = usePlatformStore((s) => s.modProducts);
   const auditEvents = usePlatformStore((s) => s.auditEvents);
 
-  const showToast = useAdminUiStore((s) => s.showToast);
-  const hideToast = useAdminUiStore((s) => s.hideToast);
-
   const [chartMetric, setChartMetric] = useState<'revenue' | 'generations'>('revenue');
 
   const safeTenants = mounted ? tenants : [];
@@ -63,21 +59,10 @@ export function ExecutiveOverviewView() {
   const safeJobs = mounted ? tryOnJobs : [];
   const safeMod = mounted ? modProducts : [];
   const safeAudit = mounted ? auditEvents : [];
-  const tryOnJobsForAlerts = usePlatformStore((s) => s.tryOnJobs);
-  const ticketsForAlerts = usePlatformStore((s) => s.tickets);
-  const modProductsForAlerts = usePlatformStore((s) => s.modProducts);
-  const dataRequestsForAlerts = usePlatformStore((s) => s.dataRequests);
-  const transactionsForAlerts = usePlatformStore((s) => s.transactions);
-  const tenantsForAlerts = usePlatformStore((s) => s.tenants);
+  const tickets = usePlatformStore((s) => s.tickets);
+  const dataRequests = usePlatformStore((s) => s.dataRequests);
   const safeAlerts = mounted
-    ? deriveAlerts({
-        tenants: tenantsForAlerts,
-        tryOnJobs: tryOnJobsForAlerts,
-        tickets: ticketsForAlerts,
-        modProducts: modProductsForAlerts,
-        dataRequests: dataRequestsForAlerts,
-        transactions: transactionsForAlerts,
-      })
+    ? deriveAlerts({ tenants, tryOnJobs, tickets, modProducts, dataRequests, transactions })
     : [];
 
   const liveOverview = backendTelemetry.overview;
@@ -92,8 +77,8 @@ export function ExecutiveOverviewView() {
   const totalGmv =
     liveOverview?.orders?.gmv ??
     safeTenants.reduce((sum, t) => sum + t.gmv, 0);
-  const totalGenerations = safeTenants.reduce((s, t) => s + t.tryOnUsed, 0);
-  const estimatedAiCost = Number((totalGenerations * 0.024).toFixed(2));
+  // Counted from real jobs: used allowance would leave out try-ons paid with extra credits.
+  const totalGenerations = liveOverview?.aiTelemetry?.totalTryOnInvocations ?? 0;
   const publishedProducts =
     liveOverview?.catalog?.marketplacePublished ??
     safeMod.filter((p) => p.visibility === 'PUBLIC').length;
@@ -125,7 +110,6 @@ export function ExecutiveOverviewView() {
       ['ARR (BDT)', arr],
       ['Total Platform GMV (BDT)', totalGmv],
       ['Total Try-On Generations', totalGenerations],
-      ['Estimated AI Cost (BDT)', estimatedAiCost],
       ['Published Marketplace Products', publishedProducts],
       ['Total Orders', totalOrders],
     ];
@@ -137,8 +121,7 @@ export function ExecutiveOverviewView() {
     a.download = `platform-executive-report-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Exported executive platform metrics CSV.');
-    setTimeout(hideToast, 3000);
+    notify('Exported executive platform metrics CSV.');
   };
 
   return (
@@ -155,8 +138,7 @@ export function ExecutiveOverviewView() {
                 size="sm"
                 onClick={async () => {
                   await syncNow();
-                  showToast('Re-queried backend /health and /api/v1/admin/* telemetry.');
-                  setTimeout(hideToast, 3000);
+                  notify('Re-queried backend /health and /api/v1/admin/* telemetry.');
                 }}
                 className="gap-1.5"
               >
@@ -170,20 +152,19 @@ export function ExecutiveOverviewView() {
         />
 
 
-        {/* 12 Executive Platform KPI Cards (Section 5A) */}
+        {/* Executive KPI cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-3.5">
-          <MetricCard label="Total Brands" value={totalBrands} delta="+3" icon={<Building2 className="w-4 h-4" />} hint="All registered tenant workspaces" />
-          <MetricCard label="Active Brands" value={activeBrands} delta="88% active" icon={<CheckCircle2 className="w-4 h-4 text-emerald-600" />} />
-          <MetricCard label="Platform Users" value={safeUsers.length} delta="+14%" icon={<Users className="w-4 h-4" />} />
-          <MetricCard label="Marketplace Shoppers" value={marketplaceCustomers} delta="+18%" icon={<Users className="w-4 h-4 text-indigo-600" />} />
-          <MetricCard label="Active Subscriptions" value={activeSubsCount} delta="+4" icon={<CreditCard className="w-4 h-4" />} />
-          <MetricCard label="Monthly Recurring (MRR)" value={`৳${mrr.toLocaleString('en-US')}`} delta="+14.2%" icon={<TrendingUp className="w-4 h-4 text-emerald-600" />} />
-          <MetricCard label="Annual Run Rate (ARR)" value={`৳${arr.toLocaleString('en-US')}`} delta="+14.2%" icon={<TrendingUp className="w-4 h-4 text-indigo-600" />} />
-          <MetricCard label="Platform GMV" value={`৳${totalGmv.toLocaleString('en-US')}`} delta="+22.4%" icon={<ShoppingBag className="w-4 h-4" />} />
-          <MetricCard label="Try-On Generations" value={totalGenerations.toLocaleString('en-US')} delta="+19.1%" icon={<Sparkles className="w-4 h-4 text-amber-600" />} />
-          <MetricCard label="Est. AI Infra Cost" value={`৳${estimatedAiCost.toLocaleString('en-US')}`} delta="Est. ৳0.024/run" icon={<Cpu className="w-4 h-4" />} hint="Estimated model cost across providers" />
-          <MetricCard label="Published Products" value={publishedProducts} delta="+6" icon={<Globe className="w-4 h-4" />} />
-          <MetricCard label="Marketplace Orders" value={totalOrders.toLocaleString('en-US')} delta="+11.8%" icon={<Coins className="w-4 h-4" />} />
+          <MetricCard label="Total Brands" value={totalBrands} icon={<Building2 className="w-4 h-4" />} hint="All registered tenant workspaces" />
+          <MetricCard label="Active Brands" value={activeBrands} icon={<CheckCircle2 className="w-4 h-4 text-emerald-600" />} />
+          <MetricCard label="Platform Users" value={safeUsers.length} icon={<Users className="w-4 h-4" />} />
+          <MetricCard label="Marketplace Shoppers" value={marketplaceCustomers} icon={<Users className="w-4 h-4 text-indigo-600" />} />
+          <MetricCard label="Active Subscriptions" value={activeSubsCount} icon={<CreditCard className="w-4 h-4" />} />
+          <MetricCard label="Monthly Recurring (MRR)" value={`৳${mrr.toLocaleString('en-US')}`} icon={<TrendingUp className="w-4 h-4 text-emerald-600" />} />
+          <MetricCard label="Annual Run Rate (ARR)" value={`৳${arr.toLocaleString('en-US')}`} icon={<TrendingUp className="w-4 h-4 text-indigo-600" />} />
+          <MetricCard label="Platform GMV" value={`৳${totalGmv.toLocaleString('en-US')}`} icon={<ShoppingBag className="w-4 h-4" />} />
+          <MetricCard label="Try-On Generations" value={totalGenerations.toLocaleString('en-US')} icon={<Sparkles className="w-4 h-4 text-amber-600" />} />
+          <MetricCard label="Published Products" value={publishedProducts} icon={<Globe className="w-4 h-4" />} />
+          <MetricCard label="Marketplace Orders" value={totalOrders.toLocaleString('en-US')} icon={<Coins className="w-4 h-4" />} />
         </div>
 
         {/* Analytics Chart & System Health Row */}

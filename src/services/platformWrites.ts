@@ -10,8 +10,8 @@
  */
 import { store } from '../store';
 import { platformActions } from '../store/slices/platformSlice';
-import { adminUiActions } from '../store/slices/legacyAdminSlices';
 import { ApiError, superAdminApi, type TenantAdminContext } from '../lib/api';
+import { notify } from '../lib/notify';
 import type {
   AiRoutingPolicy,
   CmsPageRecord,
@@ -27,10 +27,8 @@ import type {
 
 const TOAST_MS = 4000;
 
-function toast(message: string) {
-  store.dispatch(adminUiActions.showToast(message));
-  setTimeout(() => store.dispatch(adminUiActions.hideToast()), TOAST_MS);
-}
+/** Failure messages stay up longer than success messages. */
+const toast = (message: string) => notify(message, TOAST_MS);
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -251,9 +249,8 @@ export function adjustTenantCreditsRemote(
     return Promise.resolve(false);
   }
   return writeThrough({
-    label: 'Adjust credits',
+    label: 'Change extra credits',
     call: () => superAdminApi.grantCredits(tenantId, { delta, promo: type === 'GRANT_PROMO', reason: reason.trim() }),
-    optimistic: () => store.dispatch(platformActions.adjustTenantCredits({ tenantId, delta, reason, type })),
     refresh: ['snapshot', 'tenants'],
   });
 }
@@ -447,12 +444,4 @@ export async function endViewAsRemote(): Promise<boolean> {
     toast(`The view-as session could not be closed on the server (it will expire on its own): ${describeError(err)}`);
     return false;
   }
-}
-
-// --- Settings ----------------------------------------------------------------------------------------------
-
-/** Used by the settings listener in store/middleware/persistence.ts. */
-export async function reportSettingsSaveFailure(err: unknown) {
-  toast(`Saving settings failed: ${describeError(err)}`);
-  await refreshSnapshot();
 }

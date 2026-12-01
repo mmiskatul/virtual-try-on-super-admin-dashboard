@@ -9,7 +9,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { usePlatformStore } from '../../stores/usePlatformStore';
-import { useAdminUiStore } from '../../stores/useAdminUiStore';
+import { notify } from '../../lib/notify';
 import { useMounted } from '../../hooks/useMounted';
 import { PlanEntitlement } from '../../types';
 import {
@@ -20,11 +20,12 @@ import {
   MetricCard,
   SectionPanel,
   StatusPill,
+  TabBar,
 } from '../../components/shared/AdminUi';
 import { Button } from '../../components/ui/button';
 import { usePermissions } from '../../hooks/usePermissions';
 
-export type SubscriptionsTab = 'subscriptions' | 'plans' | 'trials' | 'history';
+export type SubscriptionsTab = 'subscriptions' | 'plans' | 'trials';
 
 const ENTITLEMENT_KEYS: Array<{ key: keyof PlanEntitlement; label: string }> = [
   { key: 'marketplaceEnabled', label: 'Global Marketplace Access' },
@@ -50,20 +51,13 @@ export function SubscriptionsPlansView({
   const subscriptions = usePlatformStore((s) => s.subscriptions);
   const extendTrial = usePlatformStore((s) => s.extendTrial);
   const cancelSubscription = usePlatformStore((s) => s.cancelSubscription);
-  const showToast = useAdminUiStore((s) => s.showToast);
-  const hideToast = useAdminUiStore((s) => s.hideToast);
 
-  const [tab, setTab] = useState<SubscriptionsTab>(initialTab);
+  const tab = initialTab;
   const [confirmSubCancel, setConfirmSubCancel] = useState<string | null>(null);
 
   const canConfigure = can('subscriptions', 'configure');
   const safeSubs = mounted ? subscriptions : [];
   const safePlans = mounted ? plans : [];
-
-  const notify = (msg: string) => {
-    showToast(msg);
-    setTimeout(hideToast, 3000);
-  };
 
   if (subscriptionId) {
     const sub = safeSubs.find((s) => s.id === subscriptionId);
@@ -131,12 +125,7 @@ export function SubscriptionsPlansView({
     );
   }
 
-  const visibleSubs =
-    tab === 'trials'
-      ? safeSubs.filter((s) => s.status === 'TRIALING')
-      : tab === 'history'
-      ? safeSubs
-      : safeSubs;
+  const visibleSubs = tab === 'trials' ? safeSubs.filter((s) => s.status === 'TRIALING') : safeSubs;
 
   const activeMrr = safeSubs.filter((s) => s.status === 'ACTIVE').reduce((sum, s) => sum + s.amount, 0);
 
@@ -149,27 +138,14 @@ export function SubscriptionsPlansView({
           subtitle="Define structured capability entitlements instead of hardcoded tier checks across all registered tenant accounts."
         />
 
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
-          {[
+        <TabBar
+          active={tab}
+          tabs={[
             ['subscriptions', 'All Subscriptions', '/admin/subscriptions'],
             ['plans', 'Entitlement Plans', '/admin/plans'],
             ['trials', 'Free Trials', '/admin/subscriptions/trials'],
-            ['history', 'Billing History', '/admin/subscriptions/history'],
-          ].map(([id, lbl, href]) => (
-            <Link
-              key={id}
-              href={href}
-              onClick={() => setTab(id as SubscriptionsTab)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 ${
-                tab === id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200'
-              }`}
-            >
-              {lbl}
-            </Link>
-          ))}
-        </div>
+          ]}
+        />
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <MetricCard label="Active MRR" value={`৳${activeMrr.toLocaleString('en-US')}`} icon={<TrendingUp className="w-4 h-4 text-emerald-600" />} />
@@ -209,7 +185,7 @@ export function SubscriptionsPlansView({
           </div>
         )}
 
-        {(tab === 'subscriptions' || tab === 'trials' || tab === 'history') && (
+        {(tab === 'subscriptions' || tab === 'trials') && (
           <SectionPanel title={tab === 'trials' ? 'Active Trial Tenants' : 'Tenant Subscriptions Ledger'}>
             <div className="sm:hidden space-y-2.5 text-xs">
               {visibleSubs.map((s) => (

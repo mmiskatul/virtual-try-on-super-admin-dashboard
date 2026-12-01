@@ -84,10 +84,7 @@ export function mapUsers(rows: Raw[]): PlatformUserRecord[] {
       tenantId: u.tenantId ? str(u.tenantId) : undefined,
       roleLabel: role,
       status: u.status === 'SUSPENDED' ? 'SUSPENDED' : verified ? 'ACTIVE' : 'PENDING_VERIFICATION',
-      mfaEnabled: false,
       registeredAt: str(u.createdAt),
-      lastLoginAt: '—',
-      activeSessionsCount: 0,
     };
   });
 }
@@ -397,7 +394,6 @@ export function mapWebhooks(rows: Raw[]): WebhookSubscription[] {
     events: Array.isArray(w.events) ? w.events.map((e: unknown) => str(e)) : [],
     active: Boolean(w.active),
     lastResponseCode: num(w.lastResponseCode),
-    retryCount: 0,
     lastAttemptAt: '',
   }));
 }
@@ -408,7 +404,8 @@ export function mapDataRequests(rows: Raw[], ctx: ControlPlaneContext): DataGove
     id: str(r.id),
     type: type[str(r.type)] || 'DATA_EXPORT',
     requester: str(r.requester),
-    tenantName: tenantName(ctx, r.tenantId),
+    // No tenant means the person belongs to the platform itself, not to a brand.
+    tenantName: r.tenantId ? tenantName(ctx, r.tenantId) : 'Platform',
     status: str(r.status) === 'REJECTED' ? 'DENIED' : pick(r.status, ['PENDING_REVIEW', 'IN_PROGRESS', 'COMPLETED'] as const, 'PENDING_REVIEW'),
     retentionDeadline: str(r.retentionDeadline),
     createdAt: str(r.createdAt),

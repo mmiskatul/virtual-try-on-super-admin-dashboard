@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import {
   AlertCircle,
   CreditCard,
@@ -10,7 +9,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { usePlatformStore } from '../../stores/usePlatformStore';
-import { useAdminUiStore } from '../../stores/useAdminUiStore';
+import { notify } from '../../lib/notify';
 import { useMounted } from '../../hooks/useMounted';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -19,8 +18,10 @@ import {
   ConfirmActionDialog,
   InlineAlert,
   MetricCard,
+  ComingSoon,
   SectionPanel,
   StatusPill,
+  TabBar,
 } from '../../components/shared/AdminUi';
 import { Button } from '../../components/ui/button';
 
@@ -29,8 +30,7 @@ export type FinanceTab =
   | 'transactions'
   | 'invoices'
   | 'refunds'
-  | 'failed-payments'
-  | 'reconciliation';
+  | 'failed-payments';
 
 export function FinanceBillingView({
   initialTab = 'overview',
@@ -43,10 +43,8 @@ export function FinanceBillingView({
   const invoices = usePlatformStore((s) => s.invoices);
   const refunds = usePlatformStore((s) => s.refunds);
   const updateRefundStatus = usePlatformStore((s) => s.updateRefundStatus);
-  const showToast = useAdminUiStore((s) => s.showToast);
-  const hideToast = useAdminUiStore((s) => s.hideToast);
 
-  const [tab, setTab] = useState<FinanceTab>(initialTab);
+  const tab = initialTab;
   const [confirmRefund, setConfirmRefund] = useState<{ id: string; amount: number } | null>(null);
 
   const canRefund = can('finance', 'refund');
@@ -59,61 +57,44 @@ export function FinanceBillingView({
     .filter((r) => r.status === 'COMPLETED_BY_PROVIDER')
     .reduce((s, r) => s + r.amount, 0);
   const net = gross - refundedSum;
-  const failedCount = safeTx.filter((t) => t.status === 'FAILED').length;
   const pendingRefunds = safeRefunds.filter((r) => r.status === 'REQUESTED').length;
-
-  const notify = (msg: string) => {
-    showToast(msg);
-    setTimeout(hideToast, 3000);
-  };
 
   return (
     <AdminPermissionGate module="finance" action="view">
       <div className="space-y-6">
         <AdminPageHeader
           eyebrow="Billing & Financial Operations"
-          title="Revenue, Transactions, Refunds & Reconciliation"
-          subtitle="Audit Stripe / SSLCommerz / bKash billing settlements, process authorized refunds, and resolve provider webhook exceptions."
+          title="Revenue, Transactions & Refunds"
+          subtitle="Subscription invoices the platform has issued, and refund requests."
         />
 
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
-          {[
+        <TabBar
+          active={tab}
+          tabs={[
             ['overview', 'Financial Overview', '/admin/finance'],
             ['transactions', 'Transactions', '/admin/finance/transactions'],
             ['invoices', 'Invoices', '/admin/finance/invoices'],
             ['refunds', 'Refunds', '/admin/finance/refunds'],
             ['failed-payments', 'Failed Payments', '/admin/finance/failed-payments'],
-          ].map(([id, lbl, href]) => (
-            <Link
-              key={id}
-              href={href}
-              onClick={() => setTab(id as FinanceTab)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 ${
-                tab === id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200'
-              }`}
-            >
-              {lbl}
-            </Link>
-          ))}
-        </div>
+          ]}
+        />
 
         <InlineAlert tone="info">
           <span>
-            <strong>Financial Safeguards Active:</strong> Raw card PAN/CVV numbers are never persisted in this control plane. Refund completion strictly waits for payment provider webhook/API confirmation.
+            <strong>No payment provider is connected yet.</strong> Transactions come from subscription invoices, failed payments are not recorded, and approving a refund does not send any money.
           </span>
         </InlineAlert>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <MetricCard label="Settled Sample Revenue" value={`৳${gross.toFixed(2)}`} icon={<DollarSign className="w-4 h-4 text-emerald-600" />} />
+          <MetricCard label="Paid Invoice Revenue" value={`৳${gross.toFixed(2)}`} icon={<DollarSign className="w-4 h-4 text-emerald-600" />} />
           <MetricCard label="Net Settled" value={`৳${net.toFixed(2)}`} icon={<CreditCard className="w-4 h-4 text-indigo-600" />} />
-          <MetricCard label="Failed Payments" value={failedCount} positive={failedCount === 0} icon={<AlertCircle className="w-4 h-4 text-rose-600" />} />
-          <MetricCard label="Refunds Awaiting Approval" value={pendingRefunds} positive={pendingRefunds === 0} icon={<RotateCcw className="w-4 h-4 text-amber-600" />} />
+          <MetricCard label="Failed Payments" value="Not tracked" icon={<AlertCircle className="w-4 h-4 text-rose-600" />} />
+          <MetricCard label="Refunds Awaiting Approval" value={pendingRefunds} icon={<RotateCcw className="w-4 h-4 text-amber-600" />} />
         </div>
 
         {(tab === 'overview' || tab === 'transactions' || tab === 'failed-payments') && (
-          <SectionPanel title={tab === 'failed-payments' ? 'Failed Payment Incidents' : 'Payment Transactions Ledger'}>
+          <SectionPanel title={tab === 'failed-payments' ? 'Failed Payments' : 'Payment Transactions'}>
+            {tab === 'failed-payments' && <ComingSoon>Failed payments will appear here once a payment provider is connected.</ComingSoon>}
             <div className="sm:hidden space-y-2.5 text-xs">
               {(tab === 'failed-payments' ? safeTx.filter((t) => t.status === 'FAILED') : safeTx).map((t) => (
                 <div key={t.id} className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
@@ -209,7 +190,7 @@ export function FinanceBillingView({
         )}
 
         {(tab === 'overview' || tab === 'refunds') && (
-          <SectionPanel title="Refund Approval & Provider Confirmation Queue" subtitle="Never marked completed until payment gateway confirms settlement.">
+          <SectionPanel title="Refund Requests" subtitle="Approving records your decision. Send the money through your payment channel yourself.">
             <div className="space-y-2 text-xs">
               {safeRefunds.map((r) => (
                 <div key={r.id} className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 p-3 rounded-lg border border-slate-200">
@@ -227,7 +208,7 @@ export function FinanceBillingView({
                         onClick={() => setConfirmRefund({ id: r.id, amount: r.amount })}
                         className="h-7 px-2.5 text-[11px]"
                       >
-                        Authorize Provider Refund
+                        Approve Refund
                       </Button>
                     )}
                   </div>
@@ -239,20 +220,15 @@ export function FinanceBillingView({
 
         <ConfirmActionDialog
           open={Boolean(confirmRefund)}
-          title={`Authorize Provider Refund (৳${confirmRefund?.amount.toFixed(2)})?`}
-          description="Sends refund authorization to the provider queue. Status remains APPROVED_PENDING_PROVIDER until settlement webhook confirmation."
+          title={`Approve Refund (৳${confirmRefund?.amount.toFixed(2)})?`}
+          description="Marks the refund as approved. No money is sent, because no payment provider is connected."
           requireReason
-          twoPersonApprovalNote={
-            confirmRefund && confirmRefund.amount >= 500
-              ? 'Refunds ৳500+ require secondary finance officer approval.'
-              : undefined
-          }
-          confirmLabel="Submit to Provider Queue"
-          onConfirm={async () => {
+          confirmLabel="Approve Refund"
+          onConfirm={async (reason) => {
             const target = confirmRefund;
             setConfirmRefund(null);
-            if (target && (await updateRefundStatus(target.id, 'APPROVED_PENDING_PROVIDER'))) {
-              notify(`Queued ${target.id} awaiting provider confirmation.`);
+            if (target && (await updateRefundStatus(target.id, 'APPROVED_PENDING_PROVIDER', reason))) {
+              notify(`Approved refund ${target.id}.`);
             }
           }}
           onCancel={() => setConfirmRefund(null)}

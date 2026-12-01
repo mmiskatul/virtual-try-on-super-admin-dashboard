@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { usePlatformStore } from '../../stores/usePlatformStore';
-import { useAdminUiStore } from '../../stores/useAdminUiStore';
+import { notify } from '../../lib/notify';
 import { useMounted } from '../../hooks/useMounted';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -18,13 +18,14 @@ import {
   ConfirmActionDialog,
   EmptyPanel,
   MetricCard,
+  ComingSoon,
   SectionPanel,
   StatusPill,
+  TabBar,
 } from '../../components/shared/AdminUi';
 import { Button } from '../../components/ui/button';
 
 export type MarketplaceCmsTab =
-  | 'marketplace-overview'
   | 'products'
   | 'featured'
   | 'cms-dashboard'
@@ -51,7 +52,7 @@ const CMS_TAB_META: Record<string, { title: string; subtitle?: string; noun: str
 };
 
 export function MarketplaceModerationView({
-  initialTab = 'marketplace-overview',
+  initialTab = 'products',
   productId,
 }: {
   initialTab?: MarketplaceCmsTab;
@@ -63,28 +64,18 @@ export function MarketplaceModerationView({
   const cmsPages = usePlatformStore((s) => s.cmsPages);
 
   const moderateProduct = usePlatformStore((s) => s.moderateProduct);
-  const saveCmsPage = usePlatformStore((s) => s.saveCmsPage);
 
-  const showToast = useAdminUiStore((s) => s.showToast);
-  const hideToast = useAdminUiStore((s) => s.hideToast);
 
-  const [tab, setTab] = useState<MarketplaceCmsTab>(initialTab);
-  const [newCmsTitle, setNewCmsTitle] = useState('');
+  const tab = initialTab;
   const [confirmReject, setConfirmReject] = useState<{ id: string; name: string } | null>(null);
 
   const canModerate = can('marketplace', 'approve');
-  const canEditCms = can('cms', 'edit');
   const cmsType = CMS_TYPE_TABS.find((t) => t.tab === tab)?.type;
   const cmsTabMeta = CMS_TAB_META[tab] || CMS_TAB_META['cms-dashboard'];
 
   const safeProducts = mounted ? modProducts : [];
   const safeCms = mounted ? cmsPages : [];
   const visibleCms = cmsType ? safeCms.filter((p) => p.type === cmsType) : safeCms;
-
-  const notify = (msg: string) => {
-    showToast(msg);
-    setTimeout(hideToast, 3000);
-  };
 
   if (productId) {
     const prod = safeProducts.find((p) => p.productId === productId || p.id === productId);
@@ -140,35 +131,23 @@ export function MarketplaceModerationView({
           subtitle="Approve, flag or reject published brand listings, feature products, and manage platform homepage content."
         />
 
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
-          {(isCmsView
-            ? [
-                ['cms-dashboard', 'CMS Dashboard', '/admin/cms'],
-                ['homepage', 'Homepage Builder', '/admin/cms/homepage'],
-                ['pages', 'Static Pages', '/admin/cms/pages'],
-                ['banners', 'Banners', '/admin/cms/banners'],
-                ['blog', 'Blog & Articles', '/admin/cms/blog'],
-              ]
-            : [
-                ['marketplace-overview', 'Overview', '/admin/marketplace'],
-                ['products', 'Product Moderation', '/admin/marketplace/products'],
-                ['featured', 'Featured Placements', '/admin/marketplace/featured'],
-              ]
-          ).map(([id, lbl, href]) => (
-            <Link
-              key={id}
-              href={href}
-              onClick={() => setTab(id as MarketplaceCmsTab)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 ${
-                tab === id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200'
-              }`}
-            >
-              {lbl}
-            </Link>
-          ))}
-        </div>
+        <TabBar
+          active={tab}
+          tabs={
+            isCmsView
+              ? [
+                  ['cms-dashboard', 'CMS Dashboard', '/admin/cms'],
+                  ['homepage', 'Homepage Builder', '/admin/cms/homepage'],
+                  ['pages', 'Static Pages', '/admin/cms/pages'],
+                  ['banners', 'Banners', '/admin/cms/banners'],
+                  ['blog', 'Blog & Articles', '/admin/cms/blog'],
+                ]
+              : [
+                  ['products', 'Product Moderation', '/admin/marketplace/products'],
+                  ['featured', 'Featured Placements', '/admin/marketplace/featured'],
+                ]
+          }
+        />
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <MetricCard label="Public Approved Listings" value={safeProducts.filter((p) => p.visibility === 'PUBLIC').length} icon={<Globe className="w-4 h-4 text-emerald-600" />} />
@@ -177,7 +156,7 @@ export function MarketplaceModerationView({
           <MetricCard label="Flagged / Rejected" value={safeProducts.filter((p) => ['CHANGES_REQUESTED', 'REJECTED', 'UNPUBLISHED'].includes(p.moderationStatus)).length} icon={<Flag className="w-4 h-4 text-rose-600" />} />
         </div>
 
-        {(tab === 'marketplace-overview' || tab === 'products' || tab === 'featured') && (
+        {(tab === 'products' || tab === 'featured') && (
           <SectionPanel title="Marketplace Listing Moderation Queue" subtitle="Moderation unpublishes non-compliant listings without editing the brand's private source product.">
             <div className="sm:hidden space-y-2.5 text-xs">
               {safeProducts
@@ -208,7 +187,7 @@ export function MarketplaceModerationView({
                         onClick={async () => { if (await moderateProduct(p.id, 'APPROVED', true)) notify(`Approved & featured ${p.productName}.`); }}
                         className="flex-1 h-8 text-[11px]"
                       >
-                        Approve
+                        Approve & Feature
                       </Button>
                       <Button
                         variant="ghost"
@@ -263,7 +242,7 @@ export function MarketplaceModerationView({
                               onClick={async () => { if (await moderateProduct(p.id, 'APPROVED', true)) notify(`Approved & featured ${p.productName}.`); }}
                               className="h-7 px-2 text-[11px]"
                             >
-                              Approve
+                              Approve & Feature
                             </Button>
                             <Button
                               variant="ghost"
@@ -289,42 +268,14 @@ export function MarketplaceModerationView({
             {tab === 'cms-dashboard' && (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pb-3 text-xs">
                 {CMS_TYPE_TABS.map((t) => (
-                  <Link key={t.tab} href={t.href} onClick={() => setTab(t.tab)} className="p-3 rounded-lg border border-slate-200 hover:bg-slate-50">
+                  <Link key={t.tab} href={t.href} className="p-3 rounded-lg border border-slate-200 hover:bg-slate-50">
                     <p className="text-slate-500">{t.label}</p>
                     <p className="text-xl font-bold text-slate-900">{safeCms.filter((p) => p.type === t.type).length}</p>
                   </Link>
                 ))}
               </div>
             )}
-            {cmsType && (
-              <form
-                className="flex flex-col sm:flex-row gap-2 pb-2"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!newCmsTitle.trim()) return;
-                  const slugBase = newCmsTitle.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-                  // The backend keys content by slug, so keep slugs unique per type.
-                  const slug = `/${cmsTabMeta.slugPrefix}${slugBase}`;
-                  const saved = await saveCmsPage({
-                    id: `cms_${Date.now()}`,
-                    title: newCmsTitle.trim(),
-                    slug,
-                    type: cmsType,
-                    status: 'PUBLISHED',
-                    order: visibleCms.length + 1,
-                    summary: 'Published platform CMS block.',
-                    updatedAt: new Date().toISOString().slice(0, 10),
-                  });
-                  if (saved) {
-                    setNewCmsTitle('');
-                    notify(`Saved ${cmsTabMeta.noun}.`);
-                  }
-                }}
-              >
-                <input value={newCmsTitle} onChange={(e) => setNewCmsTitle(e.target.value)} placeholder={cmsTabMeta.placeholder} className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs" />
-                <Button type="submit" size="sm" disabled={!canEditCms || !newCmsTitle.trim()}>Publish</Button>
-              </form>
-            )}
+            <ComingSoon>The marketplace and brand sites do not show this content yet, so publishing is turned off.</ComingSoon>
             <div className="space-y-2 text-xs">
               {visibleCms.length === 0 && (
                 <p className="p-3 rounded-lg bg-slate-50 text-slate-500">No {cmsType ? `${cmsTabMeta.noun}s` : 'content'} yet.</p>

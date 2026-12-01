@@ -5,7 +5,6 @@ import {
   DataGovernanceRequest,
   FeatureFlagRecord,
   ModerationProductItem,
-  PlatformGlobalSettings,
   PlatformUserRecord,
   RefundRequest,
   SupportTicketRecord,
@@ -90,20 +89,11 @@ const platformBoundActions = {
   endImpersonation: () => endViewAsRemote(),
 
   updateUserStatus: (id: string, status: PlatformUserRecord['status']) => setUserStatusRemote(id, status),
-  revokeUserSessions: (id: string) => {
-    store.dispatch(platformActions.revokeUserSessions(id));
-  },
 
   updateRefundStatus: (id: string, status: RefundRequest['status'], note?: string) =>
     updateRefundStatusRemote(id, status, note),
   toggleAiModel: (id: string, active?: boolean, isDefault?: boolean) => toggleAiModelRemote(id, active, isDefault),
   updateAiRouting: (partial: Partial<AiRoutingPolicy>) => updateAiRoutingRemote(partial),
-  retryTryOnJob: (id: string) => {
-    store.dispatch(platformActions.retryTryOnJob(id));
-  },
-  cancelTryOnJob: (id: string) => {
-    store.dispatch(platformActions.cancelTryOnJob(id));
-  },
   adjustTenantCredits: (
     tenantId: string,
     delta: number,
@@ -126,20 +116,6 @@ const platformBoundActions = {
   updateDataRequest: (id: string, status: DataGovernanceRequest['status']) => updateDataRequestRemote(id, status),
   toggleFeatureFlag: (key: string, partial: Partial<FeatureFlagRecord>) => toggleFeatureFlagRemote(key, partial),
   addWebhook: (url: string, events: string[]) => addWebhookRemote(url, events),
-  updateSettings: (partial: Partial<PlatformGlobalSettings>) => {
-    store.dispatch(platformActions.updateSettings(partial));
-  },
-  recordAudit: (
-    action: string,
-    target: string,
-    details: string,
-    tenantContext?: string,
-    reason?: string
-  ) => {
-    store.dispatch(
-      platformActions.recordAudit({ action, target, details, tenantContext, reason })
-    );
-  },
 };
 
 export const usePlatformStore = createSliceFacadeHook(

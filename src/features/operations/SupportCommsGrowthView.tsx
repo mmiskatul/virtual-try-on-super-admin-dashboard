@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import type { SupportTicketRecord } from '../../types';
 import { usePlatformStore } from '../../stores/usePlatformStore';
-import { useAdminUiStore } from '../../stores/useAdminUiStore';
+import { notify } from '../../lib/notify';
 import { useMounted } from '../../hooks/useMounted';
 import {
   AdminPageHeader,
@@ -22,33 +22,17 @@ import {
 } from '../../components/shared/AdminUi';
 import { Button } from '../../components/ui/button';
 
-export type SupportCommsTab = 'support-overview' | 'tickets';
-
-export function SupportCommsGrowthView({
-  initialTab = 'support-overview',
-  ticketId,
-}: {
-  initialTab?: SupportCommsTab;
-  ticketId?: string;
-}) {
+export function SupportCommsGrowthView({ ticketId }: { ticketId?: string }) {
   const mounted = useMounted();
   const tickets = usePlatformStore((s) => s.tickets);
   const updateTicket = usePlatformStore((s) => s.updateTicket);
   const addTicketMessage = usePlatformStore((s) => s.addTicketMessage);
 
-  const showToast = useAdminUiStore((s) => s.showToast);
-  const hideToast = useAdminUiStore((s) => s.hideToast);
 
-  const [tab, setTab] = useState<SupportCommsTab>(initialTab);
   const [replyText, setReplyText] = useState('');
   const [replyInternal, setReplyInternal] = useState(false);
 
   const safeTickets = mounted ? tickets : [];
-
-  const notify = (msg: string) => {
-    showToast(msg);
-    setTimeout(hideToast, 3000);
-  };
 
   if (ticketId) {
     const tkt = safeTickets.find((t) => t.id === ticketId);
@@ -173,25 +157,6 @@ export function SupportCommsGrowthView({
           subtitle="Triage tenant and customer tickets, reply, and escalate."
         />
 
-        <>
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
-              {[
-                ['support-overview', 'Support Dashboard', '/admin/support'],
-                ['tickets', 'All Tickets', '/admin/support/tickets'],
-              ].map(([id, lbl, href]) => (
-                <Link
-                  key={id}
-                  href={href}
-                  onClick={() => setTab(id as SupportCommsTab)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 ${
-                    tab === id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'
-                  }`}
-                >
-                  {lbl}
-                </Link>
-              ))}
-            </div>
-
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <MetricCard label="Open / Escalated Tickets" value={safeTickets.filter((t) => ['OPEN', 'ESCALATED', 'IN_PROGRESS'].includes(t.status)).length} icon={<LifeBuoy className="w-4 h-4 text-rose-600" />} />
               <MetricCard label="Critical / High Priority" value={safeTickets.filter((t) => ['CRITICAL', 'HIGH'].includes(t.priority) && !['RESOLVED', 'CLOSED'].includes(t.status)).length} icon={<AlertTriangle className="w-4 h-4 text-amber-600" />} />
@@ -259,7 +224,6 @@ export function SupportCommsGrowthView({
                   </table>
                 </div>
               </SectionPanel>
-        </>
       </div>
     </AdminPermissionGate>
   );

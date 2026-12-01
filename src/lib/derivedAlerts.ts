@@ -33,7 +33,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function deriveAlerts(src: AlertSources): DerivedAlert[] {
   const out: DerivedAlert[] = [];
 
-  const nearQuota = src.tenants.filter((t) => t.tryOnQuota > 0 && t.tryOnUsed / t.tryOnQuota >= 0.9);
+  const nearQuota = src.tenants.filter(
+    (t) => t.tryOnQuota > 0 && t.tryOnUsed / t.tryOnQuota >= 0.9 && t.tryOnExtra === 0,
+  );
   if (nearQuota.length) {
     const worst = [...nearQuota].sort((a, b) => b.tryOnUsed / b.tryOnQuota - a.tryOnUsed / a.tryOnQuota)[0];
     out.push({

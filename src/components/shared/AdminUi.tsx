@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   AlertCircle,
-  ArrowDownRight,
-  ArrowUpRight,
   Info,
   Lock,
   PackageOpen,
@@ -30,7 +29,6 @@ export function StatusPill({ status }: { status: string }) {
       'ENABLED',
       'RESOLVED',
       'ALLOWED',
-      '200',
     ].includes(s)
   ) {
     cls = 'bg-emerald-50 text-emerald-700 border-emerald-200';
@@ -71,11 +69,10 @@ export function StatusPill({ status }: { status: string }) {
       'KEY_REQUIRED',
       'UNPUBLISHED',
       'DISABLED',
-      '502',
     ].includes(s)
   ) {
     cls = 'bg-rose-50 text-rose-700 border-rose-200';
-  } else if (['INFO', 'OPEN', 'NEW_COHORT'].includes(s)) {
+  } else if (['INFO', 'OPEN'].includes(s)) {
     cls = 'bg-indigo-50 text-indigo-700 border-indigo-200';
   }
 
@@ -154,18 +151,39 @@ export function SectionPanel({
   );
 }
 
+/** Section tabs. Each tab is its own route, so the active one comes from the page's props. */
+export function TabBar({
+  tabs,
+  active,
+}: {
+  tabs: ReadonlyArray<readonly [id: string, label: string, href: string]>;
+  active: string;
+}) {
+  return (
+    <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
+      {tabs.map(([id, label, href]) => (
+        <Link
+          key={href}
+          href={href}
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 ${
+            active === id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'
+          }`}
+        >
+          {label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export function MetricCard({
   label,
   value,
-  delta,
-  positive = true,
   hint,
   icon,
 }: {
   label: string;
   value: string | number;
-  delta?: string;
-  positive?: boolean;
   hint?: string;
   icon?: React.ReactNode;
 }) {
@@ -195,23 +213,6 @@ export function MetricCard({
       <p className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums break-words">
         {value}
       </p>
-      {delta && (
-        <div className="flex flex-wrap items-center gap-1 text-[11px]">
-          <span
-            className={`inline-flex items-center font-bold ${
-              positive ? 'text-emerald-600' : 'text-rose-600'
-            }`}
-          >
-            {positive ? (
-              <ArrowUpRight className="w-3 h-3" />
-            ) : (
-              <ArrowDownRight className="w-3 h-3" />
-            )}
-            {delta}
-          </span>
-          <span className="text-slate-400">vs prior 30d</span>
-        </div>
-      )}
       {hint && showHint && (
         <p className="text-[10px] text-slate-500 leading-snug pt-1 border-t border-slate-100">
           {hint}
@@ -247,6 +248,17 @@ export function AdminPermissionGate({
         Your role <strong>{roleLabel}</strong> does not include <code>{action}</code> access to <code>{module}</code>. Roles are defined and enforced by the backend. Ask a Super Admin to assign you a different role.
       </p>
     </div>
+  );
+}
+
+/** Marks a control or panel whose feature does not work yet. */
+export function ComingSoon({ children }: { children: React.ReactNode }) {
+  return (
+    <InlineAlert tone="warning">
+      <span>
+        <strong>Coming soon.</strong> {children}
+      </span>
+    </InlineAlert>
   );
 }
 
@@ -293,7 +305,6 @@ export function ConfirmActionDialog({
   title,
   description,
   requireReason = false,
-  twoPersonApprovalNote,
   confirmLabel = 'Confirm Action',
   destructive = true,
   onConfirm,
@@ -303,41 +314,21 @@ export function ConfirmActionDialog({
   title: string;
   description: string;
   requireReason?: boolean;
-  twoPersonApprovalNote?: string;
   confirmLabel?: string;
   destructive?: boolean;
   onConfirm: (reason: string) => void;
   onCancel: () => void;
 }) {
   const [reason, setReason] = useState('');
-  const [secondApprover, setSecondApprover] = useState('');
 
   if (!open) return null;
-  const blocked =
-    (requireReason && !reason.trim()) ||
-    (Boolean(twoPersonApprovalNote) && !secondApprover.trim());
+  const blocked = requireReason && !reason.trim();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
       <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-5 space-y-4 shadow-2xl">
         <h3 className="text-base font-bold text-slate-900">{title}</h3>
         <p className="text-xs text-slate-600 leading-relaxed">{description}</p>
-
-        {twoPersonApprovalNote && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2 text-xs">
-            <p className="font-bold text-amber-900">
-              High-Risk Two-Person Approval Policy
-            </p>
-            <p className="text-amber-800">{twoPersonApprovalNote}</p>
-            <input
-              type="email"
-              value={secondApprover}
-              onChange={(e) => setSecondApprover(e.target.value)}
-              placeholder="Approving second admin email (e.g. owner@vton-platform.io)"
-              className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs"
-            />
-          </div>
-        )}
 
         {requireReason && (
           <label className="block space-y-1 text-xs">
@@ -365,7 +356,6 @@ export function ConfirmActionDialog({
             onClick={() => {
               onConfirm(reason.trim() || 'Confirmed by administrator');
               setReason('');
-              setSecondApprover('');
             }}
           >
             {confirmLabel}
