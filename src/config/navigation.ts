@@ -20,7 +20,6 @@ export interface AdminNavGroup {
     | 'Globe'
     | 'FileText'
     | 'LifeBuoy'
-    | 'Megaphone'
     | 'Activity'
     | 'ShieldAlert'
     | 'Plug'
@@ -66,7 +65,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { label: 'All Subscriptions', href: '/admin/subscriptions', module: 'subscriptions' },
       { label: 'Subscription Plans', href: '/admin/plans', module: 'subscriptions' },
       { label: 'Free Trials', href: '/admin/subscriptions/trials', module: 'subscriptions' },
-      { label: 'Subscription History', href: '/admin/subscriptions/history', module: 'subscriptions' },
     ],
   },
   {
@@ -102,7 +100,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     label: 'MARKETPLACE MODERATION',
     icon: 'Globe',
     items: [
-      { label: 'Marketplace Overview', href: '/admin/marketplace', module: 'marketplace' },
       { label: 'Product Moderation', href: '/admin/marketplace/products', module: 'marketplace', badgeKey: 'moderationQueue' },
       { label: 'Featured Placement', href: '/admin/marketplace/featured', module: 'marketplace' },
     ],
@@ -124,7 +121,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     label: 'SUPPORT CENTER',
     icon: 'LifeBuoy',
     items: [
-      { label: 'Support Overview', href: '/admin/support', module: 'support' },
       { label: 'All Tickets', href: '/admin/support/tickets', module: 'support', badgeKey: 'openTickets' },
     ],
   },
@@ -150,8 +146,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     label: 'INTEGRATIONS',
     icon: 'Plug',
     items: [
-      { label: 'Integrations Hub', href: '/admin/integrations', module: 'integrations' },
-      { label: 'Email (Resend)', href: '/admin/integrations/email', module: 'integrations' },
       { label: 'Webhooks', href: '/admin/integrations/webhooks', module: 'integrations' },
     ],
   },
